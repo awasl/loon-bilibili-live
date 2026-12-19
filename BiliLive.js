@@ -1,17 +1,18 @@
-// Loon runs the request and response hooks separately. Only fixed messages,
-// numeric quality/status fields and local timestamps go to the status page.
-const prefix = "BiliLive.v3.";
+// Loon runs the request and response hooks separately. Keep request URLs,
+// headers, room identifiers and stream addresses off the status page.
+const prefix = "BiliLive.v4.";
 const path = $request.url.split("?")[0];
+const master = /\/xlive\/play-gateway\/master\/url\/?$/i.test(path);
 const app = /\/app-room\//i.test(path);
 const legacy = /\/room\/v1\/Room\/playUrl\/?$/i.test(path);
 const source = legacy ? "旧版" : app ? "App" : "网页";
 
 function record(key, message) {
-  console.log("BiliLive v3 " + message);
+  console.log("BiliLive v4 " + message);
   try {
     $persistentStore.write(JSON.stringify({ time: Date.now(), message }), prefix + key);
   } catch {
-    console.log("BiliLive v3 本机记录写入失败");
+    console.log("BiliLive v4 本机记录写入失败");
   }
 }
 
@@ -23,18 +24,19 @@ function last(key) {
 }
 
 function onRequest() {
-  if (/\/robots\.txt\?bililive=3$/i.test($request.url)) {
+  if (/\/robots\.txt\?bililive=[34]$/i.test($request.url)) {
     const body = [
-      "BiliLive V3 · 本机自检",
+      "BiliLive V4 · 本机自检",
       "Loon 已接管此网页，脚本运行正常。",
       "",
       "房间信息  " + last("room"),
       "播放请求  " + last("request"),
       "播放响应  " + last("response"),
+      "HLS 列表  " + last("playlist"),
       "",
       "请在 B 站进入一个新直播间，等出画后刷新此页。",
       "若只有播放请求命中，请将本插件移到其他 B 站插件前面。",
-      "返回档位由服务器提供，实际播放以客户端为准。"
+      "「自动」是客户端模式。此页显示交给播放器的档位。"
     ].join("\n");
     return $done({ response: {
       status: 200,
@@ -45,7 +47,9 @@ function onRequest() {
   if (/\/getInfoByRoom\/?$/i.test(path)) {
     record("room", source);
   } else {
-    record("request", source + " " + ($request.method === "GET" ? "GET" : "其他方法"));
+    const qn = $request.url.match(/[?&](?:qn|quality)=(\d+)(?:&|$)/)?.[1];
+    const method = $request.method === "GET" ? "GET" : "其他方法";
+    record("request", source + " " + method + " · qn " + (qn ?? "未指定"));
   }
   $done({});
 }
@@ -92,20 +96,75 @@ function qualityUrl(fields, target) {
   return path + "?" + query.join("&");
 }
 
-function isRecentRoom(room) {
-  if (!room) return false;
-  const key = prefix + "lastRoom";
-  const [lastRoom, timestamp] = ($persistentStore.read(key) || "").split(":");
+function rememberSelection(room, cid, explicit) {
+  const key = prefix + "selection";
+  const last = JSON.parse($persistentStore.read(key) || "{}");
   const now = Date.now();
-  $persistentStore.write(room + ":" + now, key);
-  return lastRoom === room && now - Number(timestamp) < 120000;
+  const manual = explicit && !!room && room === last.room && now - last.time < 120000;
+  $persistentStore.write(JSON.stringify({ room, cid, manual, time: now }), key);
+  $persistentStore.write("", prefix + "playlist");
+  return manual;
+}
+
+// A master playlist can contain several qualities even with qn=10000.
+// Keep the complete tag/URI pair for every backup at the highest quality.
+function selectHighestPlaylist(body) {
+  const newline = body.includes("\r\n") ? "\r\n" : "\n";
+  const lines = body.split(newline);
+  if (lines[0] !== "#EXTM3U" || lines.some(line => line.startsWith("#EXTINF:"))) return null;
+
+  const variants = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].startsWith("#EXT-X-STREAM-INF:")) continue;
+    const qn = Number(lines[i].match(/[:,]BILI-QN="?(\d+)"?(?:,|$)/)?.[1]);
+    const uri = lines[i + 1];
+    if (!Number.isSafeInteger(qn) || qn <= 0 || !uri || !/^https?:\/\/\S+$/i.test(uri)) return null;
+    const uriQn = uri.match(/[?&]qn=(\d+)(?:&|$)/)?.[1];
+    if (uriQn && Number(uriQn) !== qn) return null;
+    variants.set(i, qn);
+    i++;
+  }
+  if (!variants.size) return null;
+
+  const highest = Math.max(...variants.values());
+  const output = [];
+  let count = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!variants.has(i)) {
+      output.push(lines[i]);
+      continue;
+    }
+    if (variants.get(i) === highest) {
+      const tag = lines[i].replace(/,BILI-ORDER=\d+(?=,|$)/, ",BILI-ORDER=0");
+      output.push(tag, lines[i + 1]);
+      count++;
+    }
+    i++;
+  }
+  return { highest, count, body: output.join(newline) };
+}
+
+function onPlaylist() {
+  const cid = $request.url.match(/[?&]cid=(\d+)(?:&|$)/)?.[1];
+  const selection = JSON.parse($persistentStore.read(prefix + "selection") || "{}");
+  if (!cid || selection.cid !== cid || Date.now() - selection.time > 120000) {
+    return finish("未关联到最近的进房请求");
+  }
+  if (selection.manual) return finish("保留同房指定画质");
+  const status = Number($response.status ?? $response.statusCode);
+  if (status !== 200 || !$response.body) return finish("跳过，HTTP " + status);
+  const playlist = selectHighestPlaylist($response.body);
+  if (!playlist) return finish("无法确认所有档位，保留原列表");
+  const detail = "仅保留 " + playlist.highest + "，共 " + playlist.count + " 条线路";
+  finish(detail, playlist.body === $response.body ? {} : { body: playlist.body });
 }
 
 let finished = false;
 function finish(message, result = {}) {
   if (finished) return;
   finished = true;
-  record("response", source + " · " + message);
+  if (master) record("playlist", message);
+  else record("response", source + " · " + message);
   $done(result);
 }
 
@@ -120,12 +179,14 @@ function onResponse() {
   if (original.error) return finish(original.error);
   if (!Number.isFinite(original.current)) return finish("未识别当前画质");
   const room = $request.url.match(/[?&](?:room_id|cid|roomid)=(\d+)(?:&|$)/)?.[1];
-  const recent = isRecentRoom(room);
+  const cid = String(original.data?.playurl_info?.playurl?.cid ?? original.data?.room_id ?? room ?? "");
+  const explicit = fields.some(field => /^(qn|quality)=[1-9]\d*$/.test(field));
+  const manual = rememberSelection(room, cid, explicit);
   const target = Math.max(...original.available.filter(Number.isSafeInteger));
   if (!(target > 0)) return finish("当前 " + original.current + "，无可选档位");
   const summary = "当前 " + original.current + "，最高 " + target;
   if (target <= original.current) return finish(summary + "，已达最高档");
-  if (recent && fields.some(field => /^(qn|quality)=[1-9]\d*$/.test(field))) {
+  if (manual) {
     return finish(summary + "，保留同房指定画质");
   }
 
@@ -187,7 +248,8 @@ if (typeof $response === "undefined" || !$response) {
   }
 } else {
   try {
-    onResponse();
+    if (master) onPlaylist();
+    else onResponse();
   } catch {
     finish("处理播放响应失败");
   }

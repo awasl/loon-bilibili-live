@@ -1,9 +1,9 @@
 #!name=哔哩哔哩直播 · 默认最高画质
-#!desc=V3 · 进房尝试最高画质。用 Safari 打开 https://api.live.bilibili.com/robots.txt?bililive=3 查看本机结果。
+#!desc=V4 · 进房优先最高画质，自动模式下筛选 HLS 播放列表。用 Safari 打开 https://api.live.bilibili.com/robots.txt?bililive=4 查看本机结果。
 
 [Script]
-http-request ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:robots\.txt\?bililive=3$|xlive\/(?:app|web)-room\/v\d+\/index\/(?:getInfoByRoom|getRoomPlayInfo)\/?(?:\?|$)|room\/v1\/Room\/playUrl\/?(?:\?|$)) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=3,timeout=3,tag=BiliLiveCheck,enable=true
-http-response ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:xlive\/(?:app|web)-room\/v\d+\/index\/getRoomPlayInfo|room\/v1\/Room\/playUrl)\/?(?:\?|$) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=3,requires-body=true,timeout=5,tag=BiliLive,enable=true
+http-request ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:robots\.txt\?bililive=[34]$|xlive\/(?:app|web)-room\/v\d+\/index\/(?:getInfoByRoom|getRoomPlayInfo)\/?(?:\?|$)|room\/v1\/Room\/playUrl\/?(?:\?|$)) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=4,timeout=3,tag=BiliLiveCheck,enable=true
+http-response ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:xlive\/play-gateway\/master\/url|xlive\/(?:app|web)-room\/v\d+\/index\/getRoomPlayInfo|room\/v1\/Room\/playUrl)\/?(?:\?|$) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=4,requires-body=true,timeout=5,tag=BiliLive,enable=true
 
 [MITM]
 hostname = api.live.bilibili.com

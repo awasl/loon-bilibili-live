@@ -1,8 +1,9 @@
 #!name=哔哩哔哩直播 · 默认最高画质
-#!desc=v2 · 首次进房尝试最高档，运行记录见 BiliLive 脚本日志。
+#!desc=V3 · 进房尝试最高画质。用 Safari 打开 https://api.live.bilibili.com/robots.txt?bililive=3 查看本机结果。
 
 [Script]
-http-response ^https:\/\/api\.live\.bilibili\.com\/(?:xlive\/(?:app|web)-room\/v2\/index\/getRoomPlayInfo|room\/v1\/Room\/playUrl)\? script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=2,requires-body=true,timeout=5,tag=BiliLive,enable=true
+http-request ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:robots\.txt\?bililive=3$|xlive\/(?:app|web)-room\/v\d+\/index\/(?:getInfoByRoom|getRoomPlayInfo)\/?(?:\?|$)|room\/v1\/Room\/playUrl\/?(?:\?|$)) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=3,timeout=3,tag=BiliLiveCheck,enable=true
+http-response ^https:\/\/api\.live\.bilibili\.com(?::443)?\/(?:xlive\/(?:app|web)-room\/v\d+\/index\/getRoomPlayInfo|room\/v1\/Room\/playUrl)\/?(?:\?|$) script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js?v=3,requires-body=true,timeout=5,tag=BiliLive,enable=true
 
 [MITM]
 hostname = api.live.bilibili.com

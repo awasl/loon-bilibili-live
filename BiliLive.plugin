@@ -1,0 +1,8 @@
+#!name=哔哩哔哩直播 · 默认最高画质
+#!desc=自动画质时尝试获取直播间最高档，失败时使用原始播放信息。
+
+[Script]
+http-response ^https:\/\/api\.live\.bilibili\.com\/(?:xlive\/(?:app|web)-room\/v2\/index\/getRoomPlayInfo|room\/v1\/Room\/playUrl)\? script-path=https://raw.githubusercontent.com/awasl/loon-bilibili-live/main/BiliLive.js,requires-body=true,timeout=5,tag=BiliLive,enable=true
+
+[MITM]
+hostname = api.live.bilibili.com

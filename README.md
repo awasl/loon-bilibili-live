@@ -2,6 +2,8 @@
 
 [在 iPhone 上导入插件](https://www.nsloon.com/openloon/import?plugin=https%3A%2F%2Fraw.githubusercontent.com%2Fawasl%2Floon-bilibili-live%2Fmain%2FBiliLive.plugin)
 
+[查看 Loon 插件清单和导入链接](./plugins/) · [复制完整的插件配置段](./plugins/Plugin.list)
+
 已有订阅可直接更新，确认插件说明以 V6 开头。同名插件只启用一份。手动添加订阅时使用以下地址。
 
 ```text
